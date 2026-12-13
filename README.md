@@ -9,6 +9,15 @@ AgencyFlow helps agency teams assign content work, track deadlines and record ap
 
 These applications have separate users, data and schedulers. Cloning the repository does not migrate either application’s data.
 
+## Interface previews
+
+Source-based illustrations, not captured screenshots or measured outputs.
+
+![Workspace overview](docs/interface-preview-1.svg)
+
+![Approval workflow](docs/interface-preview-2.svg)
+
+
 ## Try the workflow offline
 
 Use Python 3.11 or later in a fresh checkout. The offline server uses the standard library.
