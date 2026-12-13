@@ -1,0 +1,18 @@
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const path=require('node:path')
+const {spawnSync}=require('node:child_process')
+const dir=()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'af-test-'))
+const run=(folder,code='')=>spawnSync(process.execPath,['-e',"const {db,flush}=require('./lib/db');"+code],{env:{...process.env,DATA_DIR:folder}})
+for(const raw of ['{','{}','null'])test('invalid legacy file preserved '+raw,()=>{
+ const folder=dir(),file=path.join(folder,'db.json')
+ fs.writeFileSync(file,raw)
+ assert.equal(run(folder).status,1)
+ assert.equal(fs.readFileSync(file,'utf8'),raw)
+})
+test('preserve history after restart',()=>{
+ const folder=dir()
+ assert.equal(run(folder,'db.messages=Array(3100).fill("test");flush()').status,0)
+ assert.equal(run(folder,'if(db.messages.length!==3100)process.exit(1)').status,0)
+})

@@ -1,0 +1,91 @@
+name: agencyflow-ai
+x-python: &python
+  build: ./api
+  restart: unless-stopped
+x-database: &database
+  PGHOST: db
+  PGDATABASE: studio
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_DB: studio
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run python3 bootstrap.py}
+    volumes:
+      - studio-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD","pg_isready","-U","studio"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: ["broker-data:/data"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      retries: 20
+  migrate:
+    build: ./api
+    command: python upgrade.py
+    environment:
+      <<: *database
+      PGUSER: studio
+      PGPASSWORD: ${DB_PASSWORD:?Run python3 bootstrap.py}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?Run python3 bootstrap.py}
+      JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?Run python3 bootstrap.py}
+      DEMO: "1"
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    <<: *python
+    environment:
+      <<: *database
+      PGUSER: af_api
+      PGPASSWORD: ${API_DB_PASSWORD:?Run python3 bootstrap.py}
+      ACCESS_JSON: '[{"agency":"demo","actor":"Alex Morgan","role":"manager","key":"${MANAGER_KEY:?Run python3 bootstrap.py}"}]'
+      LOCAL_HTTP: "1"
+      APP_ENV: local
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/ready',timeout=3)"]
+      interval: 4s
+      retries: 20
+  worker:
+    <<: *python
+    environment:
+      <<: *database
+      PGUSER: af_jobs
+      PGPASSWORD: ${JOBS_DB_PASSWORD:?Run python3 bootstrap.py}
+    command: celery -A jobs worker --concurrency=2 -l INFO
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","from domain import deadline_health; exit(0 if deadline_health()['healthy'] else 1)"]
+      interval: 30s
+      start_period: 30s
+      retries: 3
+  scheduler:
+    <<: *python
+    command: celery -A jobs beat -s /tmp/schedule -l INFO
+    depends_on:
+      redis: {condition: service_healthy}
+      api: {condition: service_healthy}
+  web:
+    build: ./web
+    restart: unless-stopped
+    ports: ["127.0.0.1:3100:3000"]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      retries: 15
+volumes:
+  studio-data:
+  broker-data:
