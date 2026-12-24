@@ -167,11 +167,11 @@ class Tests(unittest.TestCase):
 
     def test_deadline_health(self):
         self.assertFalse(deadline_health()["healthy"])
-        with patch("domain.time.time",return_value=100):
+        with patch("domain._deadline_epoch",return_value=100):
             self.assertEqual(escalate(),1)
             self.assertEqual(escalate(),0)
             self.assertTrue(deadline_health()["healthy"])
-        with patch("domain.time.time",return_value=1301):
+        with patch("domain._deadline_epoch",return_value=1301):
             self.assertFalse(deadline_health()["healthy"])
             self.assertEqual(escalate(),0)
             self.assertTrue(deadline_health()["healthy"])
