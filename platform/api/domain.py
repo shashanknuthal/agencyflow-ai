@@ -217,6 +217,10 @@ def mutate(user,d):
             raise Problem("Unknown action")
         log(q,a,actor,op,title,note,tid)
 
+def _deadline_epoch():
+    # Keep heartbeat clock mocks independent of calendar-day calculations.
+    return int(time.time())
+
 def escalate():
     today=str(date.today())
     count=0
@@ -230,13 +234,13 @@ def escalate():
                 AND NOT EXISTS (SELECT 1 FROM events WHERE agency=? AND id=?)
                 ON CONFLICT DO NOTHING""",eid,now(),t["agency"],t["id"],t["version"],today,t["agency"],old).rowcount
         q("""INSERT INTO health VALUES('deadlines',?,?) ON CONFLICT(job) DO UPDATE SET
-            succeeded=excluded.succeeded,processed=excluded.processed""",int(time.time()),count)
+            succeeded=excluded.succeeded,processed=excluded.processed""",_deadline_epoch(),count)
     return count
 
 def deadline_health():
     with db() as q:
         row=q("SELECT succeeded,processed FROM health WHERE job='deadlines'").fetchone()
-    age=int(time.time())-row["succeeded"] if row else None
+    age=_deadline_epoch()-row["succeeded"] if row else None
     return {"healthy":age is not None and 0<=age<=1200,"last_success_seconds_ago":age,
             "new_events":row["processed"] if row else None}
 
